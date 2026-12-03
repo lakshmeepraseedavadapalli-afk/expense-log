@@ -1,12 +1,31 @@
+import csv
+import io
 import streamlit as st
 
 st.title("Quick Expense Log")
 
-# Sidebar budget setting
-budget = st.sidebar.number_input("Monthly Budget", min_value=0.0, value=2000.0, step=100.0)
-
 if "expenses" not in st.session_state:
     st.session_state.expenses = []
+if "last_uploaded" not in st.session_state:
+    st.session_state.last_uploaded = None
+
+# Sidebar settings: budget + reload saved CSV
+budget = st.sidebar.number_input("Monthly Budget", min_value=0.0, value=2000.0, step=100.0)
+uploaded_file = st.sidebar.file_uploader("Reload saved CSV", type=["csv"])
+
+if uploaded_file is not None:
+    file_key = (uploaded_file.name, uploaded_file.size)
+    if file_key != st.session_state.last_uploaded:
+        text = uploaded_file.getvalue().decode("utf-8")
+        reader = csv.DictReader(io.StringIO(text))
+        for row in reader:
+            st.session_state.expenses.append({
+                "Item": row["Item"],
+                "Category": row["Category"],
+                "Amount": float(row["Amount"]),
+            })
+        st.session_state.last_uploaded = file_key
+        st.sidebar.success("Loaded saved expenses!")
 
 with st.form("add_expense", clear_on_submit=True):
     item = st.text_input("What did you buy?")
