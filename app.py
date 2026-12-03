@@ -33,3 +33,22 @@ if st.session_state.expenses:
 
     st.subheader("Spending by Category")
     st.bar_chart(category_totals)
+
+    # Build CSV text so you can download your log
+    csv_lines = ["Item,Category,Amount"]
+    for e in st.session_state.expenses:
+        csv_lines.append(f"{e['Item']},{e['Category']},{e['Amount']:.2f}")
+    csv_data = "\n".join(csv_lines)
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.download_button(
+            label="Download CSV",
+            data=csv_data,
+            file_name="expenses.csv",
+            mime="text/csv",
+        )
+    with col2:
+        if st.button("Clear All"):
+            st.session_state.expenses = []
+            st.rerun()
