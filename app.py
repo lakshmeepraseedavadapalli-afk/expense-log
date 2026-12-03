@@ -1,6 +1,8 @@
 import csv
 import datetime
 import io
+import re
+import speech_recognition as sr
 import streamlit as st
 
 st.set_page_config(page_title="Quick Expense Log", page_icon="💸", layout="wide")
@@ -20,10 +22,28 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+CATEGORIES = [
+    "🍔 Food",
+    "🛒 Groceries",
+    "🚌 Travel",
+    "🛍️ Shopping",
+    "💡 Bills",
+    "🏥 Health",
+    "📚 Education",
+    "🎬 Entertainment",
+    "📦 Other",
+]
+
 if "expenses" not in st.session_state:
     st.session_state.expenses = []
 if "last_uploaded" not in st.session_state:
     st.session_state.last_uploaded = None
+if "last_audio" not in st.session_state:
+    st.session_state.last_audio = None
+if "voice_item" not in st.session_state:
+    st.session_state.voice_item = ""
+if "voice_amount" not in st.session_state:
+    st.session_state.voice_amount = 0.0
 
 # Sidebar: Currency, Budget, Demo Data & CSV reload
 with st.sidebar:
@@ -35,9 +55,9 @@ with st.sidebar:
     if st.button("✨ Load Demo Data", use_container_width=True):
         today = datetime.date.today()
         st.session_state.expenses = [
-            {"Date": str(today - datetime.timedelta(days=3)), "Item": "Masala Dosa", "Category": "🍔 Food", "Amount": 120.0},
+            {"Date": str(today - datetime.timedelta(days=3)), "Item": "Vegetables & Milk", "Category": "🛒 Groceries", "Amount": 240.0},
             {"Date": str(today - datetime.timedelta(days=2)), "Item": "Auto Rickshaw", "Category": "🚌 Travel", "Amount": 80.0},
-            {"Date": str(today - datetime.timedelta(days=2)), "Item": "Python Notebook", "Category": "🛍️ Shopping", "Amount": 350.0},
+            {"Date": str(today - datetime.timedelta(days=2)), "Item": "Python Book", "Category": "📚 Education", "Amount": 350.0},
             {"Date": str(today - datetime.timedelta(days=1)), "Item": "Phone Recharge", "Category": "💡 Bills", "Amount": 299.0},
             {"Date": str(today), "Item": "Cold Coffee", "Category": "🍔 Food", "Amount": 95.0},
         ]
@@ -60,7 +80,7 @@ with st.sidebar:
             st.success("Loaded saved expenses!")
 
 st.title("💸 Quick Expense Log")
-st.caption("Track daily spending, explore smart insights, and simulate savings.")
+st.caption("Track daily spending, use voice-to-text, explore insights, and simulate savings.")
 
 tab1, tab2, tab3 = st.tabs(["➕ Add & Overview", "📊 Analytics & Simulator", "🧾 Edit & Export"])
 
@@ -69,11 +89,36 @@ with tab1:
 
     with left:
         st.subheader("New Expense")
+
+        # Voice-to-Text input (fills Item and Amount automatically)
+        audio = st.audio_input("🎙️ Voice-to-Text (say e.g. 'Milk 60')")
+        if audio is not None:
+            audio_key = (audio.name, audio.size)
+            if audio_key != st.session_state.last_audio:
+                st.session_state.last_audio = audio_key
+                r = sr.Recognizer()
+                try:
+                    with sr.AudioFile(io.BytesIO(audio.getvalue())) as source:
+                        audio_data = r.record(source)
+                    spoken = r.recognize_google(audio_data)
+                    st.success(f"Heard: **{spoken}**")
+
+                    num_match = re.search(r"\d+(\.\d+)?", spoken)
+                    if num_match:
+                        st.session_state.voice_amount = float(num_match.group())
+                        st.session_state.voice_item = spoken.replace(num_match.group(), "").strip(" ,.-")
+                    else:
+                        st.session_state.voice_item = spoken
+                except sr.UnknownValueError:
+                    st.warning("Couldn't understand the audio—please try speaking clearly.")
+                except sr.RequestError:
+                    st.error("Speech service is temporarily unavailable.")
+
         with st.form("add_expense", clear_on_submit=True):
             expense_date = st.date_input("Date", datetime.date.today())
-            item = st.text_input("What did you buy?", placeholder="e.g., Coffee, Bus ticket")
-            category = st.selectbox("Category", ["🍔 Food", "🚌 Travel", "🛍️ Shopping", "💡 Bills", "📦 Other"])
-            amount = st.number_input(f"Amount ({currency})", min_value=0.0, step=10.0)
+            item = st.text_input("What did you buy?", value=st.session_state.voice_item, placeholder="e.g., Coffee, Milk, Bus ticket")
+            category = st.selectbox("Category", CATEGORIES)
+            amount = st.number_input(f"Amount ({currency})", min_value=0.0, value=st.session_state.voice_amount, step=10.0)
             submitted = st.form_submit_button("Add Expense", use_container_width=True, type="primary")
 
             if submitted and item:
@@ -83,6 +128,8 @@ with tab1:
                     "Category": category,
                     "Amount": amount,
                 })
+                st.session_state.voice_item = ""
+                st.session_state.voice_amount = 0.0
                 st.toast(f"Added {item} ({currency}{amount:.2f})")
 
     with right:
