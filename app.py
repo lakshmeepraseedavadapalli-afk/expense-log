@@ -1,10 +1,10 @@
 import csv
+import datetime
 import io
 import streamlit as st
 
 st.set_page_config(page_title="Quick Expense Log", page_icon="💸", layout="wide")
 
-# Subtle custom CSS for card-style metrics and clean spacing
 st.markdown(
     """
     <style>
@@ -25,14 +25,25 @@ if "expenses" not in st.session_state:
 if "last_uploaded" not in st.session_state:
     st.session_state.last_uploaded = None
 
-# Sidebar: Currency, Budget & CSV reload
+# Sidebar: Currency, Budget, Demo Data & CSV reload
 with st.sidebar:
     st.header("⚙️ Settings")
     currency = st.selectbox("Currency", ["₹", "$", "€", "£"], index=0)
     budget = st.number_input("Monthly Budget", min_value=0.0, value=2000.0, step=100.0)
     st.divider()
-    uploaded_file = st.file_uploader("📂 Reload saved CSV", type=["csv"])
 
+    if st.button("✨ Load Demo Data", use_container_width=True):
+        today = datetime.date.today()
+        st.session_state.expenses = [
+            {"Date": str(today - datetime.timedelta(days=3)), "Item": "Masala Dosa", "Category": "🍔 Food", "Amount": 120.0},
+            {"Date": str(today - datetime.timedelta(days=2)), "Item": "Auto Rickshaw", "Category": "🚌 Travel", "Amount": 80.0},
+            {"Date": str(today - datetime.timedelta(days=2)), "Item": "Python Notebook", "Category": "🛍️ Shopping", "Amount": 350.0},
+            {"Date": str(today - datetime.timedelta(days=1)), "Item": "Phone Recharge", "Category": "💡 Bills", "Amount": 299.0},
+            {"Date": str(today), "Item": "Cold Coffee", "Category": "🍔 Food", "Amount": 95.0},
+        ]
+        st.toast("Demo expenses loaded!")
+
+    uploaded_file = st.file_uploader("📂 Reload saved CSV", type=["csv"])
     if uploaded_file is not None:
         file_key = (uploaded_file.name, uploaded_file.size)
         if file_key != st.session_state.last_uploaded:
@@ -40,6 +51,7 @@ with st.sidebar:
             reader = csv.DictReader(io.StringIO(text))
             for row in reader:
                 st.session_state.expenses.append({
+                    "Date": row.get("Date", str(datetime.date.today())),
                     "Item": row["Item"],
                     "Category": row["Category"],
                     "Amount": float(row["Amount"]),
@@ -48,9 +60,9 @@ with st.sidebar:
             st.success("Loaded saved expenses!")
 
 st.title("💸 Quick Expense Log")
-st.caption("Track daily spending, filter by category, and stay on budget.")
+st.caption("Track daily spending, explore smart insights, and simulate savings.")
 
-tab1, tab2, tab3 = st.tabs(["➕ Add & Overview", "📊 Analytics", "🧾 Edit & Export"])
+tab1, tab2, tab3 = st.tabs(["➕ Add & Overview", "📊 Analytics & Simulator", "🧾 Edit & Export"])
 
 with tab1:
     left, right = st.columns([1, 1.4], gap="large")
@@ -58,6 +70,7 @@ with tab1:
     with left:
         st.subheader("New Expense")
         with st.form("add_expense", clear_on_submit=True):
+            expense_date = st.date_input("Date", datetime.date.today())
             item = st.text_input("What did you buy?", placeholder="e.g., Coffee, Bus ticket")
             category = st.selectbox("Category", ["🍔 Food", "🚌 Travel", "🛍️ Shopping", "💡 Bills", "📦 Other"])
             amount = st.number_input(f"Amount ({currency})", min_value=0.0, step=10.0)
@@ -65,6 +78,7 @@ with tab1:
 
             if submitted and item:
                 st.session_state.expenses.append({
+                    "Date": str(expense_date),
                     "Item": item,
                     "Category": category,
                     "Amount": amount,
@@ -73,7 +87,8 @@ with tab1:
 
     with right:
         st.subheader("Budget Snapshot")
-        total = sum(float(e.get("Amount") or 0) for e in st.session_state.expenses)
+        amounts = [float(e.get("Amount") or 0) for e in st.session_state.expenses]
+        total = sum(amounts)
         remaining = budget - total
 
         m1, m2, m3 = st.columns(3)
@@ -88,14 +103,19 @@ with tab1:
                 st.warning("You've gone over your monthly budget!")
 
         if st.session_state.expenses:
+            avg = total / len(amounts)
+            biggest = max(st.session_state.expenses, key=lambda e: float(e.get("Amount") or 0))
+            big_amt = float(biggest.get("Amount") or 0)
+            st.info(f"💡 **Smart Insight:** Average spend is **{currency}{avg:,.2f}**. Biggest expense: **{biggest['Item']}** ({currency}{big_amt:,.2f}).")
+
             st.write("**Recent Entries**")
             st.dataframe(st.session_state.expenses[-5:][::-1], use_container_width=True, hide_index=True)
         else:
-            st.info("Add your first expense on the left to see your summary.")
+            st.info("Add an expense on the left, or click **✨ Load Demo Data** in the sidebar to test!")
 
 with tab2:
     if not st.session_state.expenses:
-        st.info("Add some expenses first to unlock charts and category filtering.")
+        st.info("Add expenses (or load Demo Data from the sidebar) to unlock charts and the savings simulator.")
     else:
         all_cats = sorted({e["Category"] for e in st.session_state.expenses})
         selected_cats = st.multiselect("Filter by Category", all_cats, default=all_cats)
@@ -109,18 +129,30 @@ with tab2:
         if category_totals:
             st.subheader("Spending by Category")
             st.bar_chart(category_totals)
+
             top_cat = max(category_totals, key=category_totals.get)
-            st.success(f"Top spending category: **{top_cat}** ({currency}{category_totals[top_cat]:,.2f})")
+            top_amt = category_totals[top_cat]
+
+            st.subheader("🎯 What-If Savings Simulator")
+            cut_pct = st.slider(f"What if you reduce **{top_cat}** spending by:", 5, 50, 20, step=5, format="%d%%")
+            monthly_save = top_amt * (cut_pct / 100)
+            yearly_save = monthly_save * 12
+
+            s1, s2 = st.columns(2)
+            s1.metric("Monthly Savings", f"{currency}{monthly_save:,.2f}")
+            s2.metric("Yearly Savings", f"{currency}{yearly_save:,.2f}")
 
 with tab3:
     if not st.session_state.expenses:
         st.info("No expenses to edit or export yet.")
     else:
-        search = st.text_input("🔍 Search expenses", placeholder="Type an item or category...")
+        search = st.text_input("🔍 Search expenses", placeholder="Type a date (2026-12-03), item, or category...")
         if search:
             matches = [
                 e for e in st.session_state.expenses
-                if search.lower() in e["Item"].lower() or search.lower() in e["Category"].lower()
+                if search.lower() in e.get("Date", "").lower()
+                or search.lower() in e["Item"].lower()
+                or search.lower() in e["Category"].lower()
             ]
             st.dataframe(matches, use_container_width=True, hide_index=True)
         else:
@@ -134,10 +166,10 @@ with tab3:
                 st.session_state.expenses = edited
                 st.rerun()
 
-        csv_lines = ["Item,Category,Amount"]
+        csv_lines = ["Date,Item,Category,Amount"]
         for e in st.session_state.expenses:
             amt = float(e.get("Amount") or 0)
-            csv_lines.append(f"{e.get('Item', '')},{e.get('Category', '')},{amt:.2f}")
+            csv_lines.append(f"{e.get('Date', '')},{e.get('Item', '')},{e.get('Category', '')},{amt:.2f}")
         csv_data = "\n".join(csv_lines)
 
         c1, c2 = st.columns(2)
