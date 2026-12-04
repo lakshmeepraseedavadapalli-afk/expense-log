@@ -1,10 +1,10 @@
 import calendar
-import csv
 import datetime
 import io
 import re
 import speech_recognition as sr
 import streamlit as st
+from streamlit_local_storage import LocalStorage
 
 st.set_page_config(page_title="Quick Expense Log", page_icon="💸", layout="wide")
 
@@ -44,10 +44,12 @@ CATEGORIES = [
     "📦 Other",
 ]
 
+localS = LocalStorage()
+
 if "expenses" not in st.session_state:
     st.session_state.expenses = []
-if "last_uploaded" not in st.session_state:
-    st.session_state.last_uploaded = None
+if "ls_loaded" not in st.session_state:
+    st.session_state.ls_loaded = False
 if "last_audio" not in st.session_state:
     st.session_state.last_audio = None
 if "voice_item" not in st.session_state:
@@ -55,7 +57,20 @@ if "voice_item" not in st.session_state:
 if "voice_amount" not in st.session_state:
     st.session_state.voice_amount = 0.0
 
-# Sidebar: Currency, Budget, Demo Data & CSV reload
+# Auto-load saved expenses from the user's browser on startup
+if not st.session_state.ls_loaded:
+    saved_data = localS.getItem("quick_expense_log")
+    if isinstance(saved_data, list):
+        st.session_state.expenses = saved_data
+        st.session_state.ls_loaded = True
+
+
+def save_expenses():
+    localS.setItem("quick_expense_log", st.session_state.expenses)
+    st.session_state.ls_loaded = True
+
+
+# Sidebar: Currency, Budget & Demo Data
 with st.sidebar:
     st.header("⚙️ Settings")
     currency = st.selectbox("Currency", ["₹", "$", "€", "£"], index=0)
@@ -71,30 +86,17 @@ with st.sidebar:
             {"Date": str(today - datetime.timedelta(days=1)), "Item": "Phone Recharge", "Category": "💡 Bills", "Amount": 299.0},
             {"Date": str(today), "Item": "Cold Coffee", "Category": "🍔 Food", "Amount": 95.0},
         ]
-        st.toast("Demo expenses loaded!")
+        save_expenses()
+        st.toast("Demo expenses loaded & saved!")
 
-    uploaded_file = st.file_uploader("📂 Reload saved CSV", type=["csv"])
-    if uploaded_file is not None:
-        file_key = (uploaded_file.name, uploaded_file.size)
-        if file_key != st.session_state.last_uploaded:
-            text = uploaded_file.getvalue().decode("utf-8")
-            reader = csv.DictReader(io.StringIO(text))
-            for row in reader:
-                st.session_state.expenses.append({
-                    "Date": row.get("Date", str(datetime.date.today())),
-                    "Item": row["Item"],
-                    "Category": row["Category"],
-                    "Amount": float(row["Amount"]),
-                })
-            st.session_state.last_uploaded = file_key
-            st.success("Loaded saved expenses!")
+    st.caption("💾 Your expenses auto-save in your browser.")
 
 # Gradient Header Banner
 st.markdown(
     """
     <div class="hero-banner">
         <h1>💸 Quick Expense Log</h1>
-        <p>1-tap daily tracking, voice entry, friend bill splitting, and smart budget vibes.</p>
+        <p>1-tap daily tracking, voice entry, friend bill splitting, and automatic browser save.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -111,14 +113,17 @@ with tab1:
         q1, q2, q3 = st.columns(3)
         if q1.button("☕ Chai (20)", use_container_width=True):
             st.session_state.expenses.append({"Date": today_str, "Item": "Chai", "Category": "🍔 Food", "Amount": 20.0})
+            save_expenses()
             st.toast("Added Chai!")
             st.rerun()
         if q2.button("🍿 Snacks (50)", use_container_width=True):
             st.session_state.expenses.append({"Date": today_str, "Item": "Snacks", "Category": "🍔 Food", "Amount": 50.0})
+            save_expenses()
             st.toast("Added Snacks!")
             st.rerun()
         if q3.button("🚌 Auto (40)", use_container_width=True):
             st.session_state.expenses.append({"Date": today_str, "Item": "Auto", "Category": "🚌 Travel", "Amount": 40.0})
+            save_expenses()
             st.toast("Added Auto!")
             st.rerun()
 
@@ -165,6 +170,7 @@ with tab1:
                     "Category": final_category,
                     "Amount": amount,
                 })
+                save_expenses()
                 st.session_state.voice_item = ""
                 st.session_state.voice_amount = 0.0
                 st.toast(f"Added {item} ({currency}{amount:.2f})")
@@ -182,6 +188,7 @@ with tab1:
                     "Category": "🍔 Food",
                     "Amount": round(my_share, 2),
                 })
+                save_expenses()
                 st.toast(f"Logged your share: {currency}{my_share:,.2f}")
                 st.rerun()
 
@@ -280,6 +287,7 @@ with tab3:
             )
             if edited != st.session_state.expenses:
                 st.session_state.expenses = edited
+                save_expenses()
                 st.rerun()
 
         csv_lines = ["Date,Item,Category,Amount"]
@@ -291,7 +299,7 @@ with tab3:
         c1, c2 = st.columns(2)
         with c1:
             st.download_button(
-                label="⬇️ Download CSV",
+                label="⬇️ Export Report (.csv)",
                 data=csv_data,
                 file_name="expenses.csv",
                 mime="text/csv",
@@ -300,4 +308,5 @@ with tab3:
         with c2:
             if st.button("🗑️ Clear All", use_container_width=True):
                 st.session_state.expenses = []
+                save_expenses()
                 st.rerun()
