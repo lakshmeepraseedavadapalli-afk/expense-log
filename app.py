@@ -44,6 +44,36 @@ CATEGORIES = [
     "📦 Other",
 ]
 
+CATEGORY_KEYWORDS = {
+    "🛒 Groceries": ["milk", "grocery", "groceries", "vegetables", "veggies", "fruits", "bread", "eggs", "rice", "curd", "oil", "sugar"],
+    "🚌 Travel": ["auto", "bus", "cab", "uber", "ola", "rapido", "train", "metro", "petrol", "fuel", "ticket", "travel"],
+    "💡 Bills": ["recharge", "bill", "electricity", "wifi", "internet", "rent", "water", "gas", "mobile"],
+    "🏥 Health": ["medicine", "tablet", "doctor", "hospital", "pharmacy", "clinic", "health"],
+    "📚 Education": ["book", "books", "notebook", "pen", "course", "exam", "college", "tuition", "xerox"],
+    "🎬 Entertainment": ["movie", "cinema", "game", "netflix", "spotify", "concert", "outing"],
+    "🛍️ Shopping": ["shirt", "shoes", "clothes", "dress", "bag", "amazon", "flipkart", "shopping", "gift"],
+    "🍔 Food": ["chai", "tea", "coffee", "dosa", "idli", "biryani", "lunch", "dinner", "breakfast", "snacks", "pizza", "burger", "food"],
+}
+
+
+def detect_category(text):
+    lower = text.lower()
+    for cat, words in CATEGORY_KEYWORDS.items():
+        if any(w in lower for w in words):
+            return cat
+    return "📦 Other"
+
+
+def parse_voice_expense(spoken):
+    num_match = re.search(r"\d+(?:\.\d+)?", spoken)
+    amount = float(num_match.group()) if num_match else 0.0
+    cleaned = spoken.replace(num_match.group(), "") if num_match else spoken
+    cleaned = re.sub(r"\b(paid|spent|bought|for|on|at|rupees|rupee|rs|inr)\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = " ".join(cleaned.split()).strip(" ,.-").capitalize()
+    cat = detect_category(spoken)
+    return cleaned, amount, CATEGORIES.index(cat)
+
+
 localS = LocalStorage()
 
 if "expenses" not in st.session_state:
@@ -56,8 +86,11 @@ if "voice_item" not in st.session_state:
     st.session_state.voice_item = ""
 if "voice_amount" not in st.session_state:
     st.session_state.voice_amount = 0.0
+if "voice_cat_index" not in st.session_state:
+    st.session_state.voice_cat_index = 0
+if "voice_heard" not in st.session_state:
+    st.session_state.voice_heard = ""
 
-# Auto-load saved expenses from the user's browser on startup
 if not st.session_state.ls_loaded:
     saved_data = localS.getItem("quick_expense_log")
     if isinstance(saved_data, list):
@@ -91,12 +124,11 @@ with st.sidebar:
 
     st.caption("💾 Your expenses auto-save in your browser.")
 
-# Gradient Header Banner
 st.markdown(
     """
     <div class="hero-banner">
         <h1>💸 Quick Expense Log</h1>
-        <p>1-tap daily tracking, voice entry, friend bill splitting, and automatic browser save.</p>
+        <p>1-tap daily tracking, smart voice entry, friend bill splitting, and automatic browser save.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -128,7 +160,7 @@ with tab1:
             st.rerun()
 
         st.subheader("New Expense")
-        audio = st.audio_input("🎙️ Voice-to-Text (say e.g. 'Milk 60')")
+        audio = st.audio_input("🎙️ Voice-to-Text (say e.g. 'Paid 150 for milk')")
         if audio is not None:
             audio_key = (audio.name, audio.size)
             if audio_key != st.session_state.last_audio:
@@ -137,21 +169,22 @@ with tab1:
                 try:
                     with sr.AudioFile(io.BytesIO(audio.getvalue())) as source:
                         audio_data = r.record(source)
-                    spoken = r.recognize_google(audio_data)
-                    st.success(f"Heard: **{spoken}**")
-
-                    num_match = re.search(r"\d+(\.\d+)?", spoken)
-                    if num_match:
-                        st.session_state.voice_amount = float(num_match.group())
-                        st.session_state.voice_item = spoken.replace(num_match.group(), "").strip(" ,.-")
-                    else:
-                        st.session_state.voice_item = spoken
+                    spoken = r.recognize_google(audio_data, language="en-IN")
+                    item_text, amt_val, cat_idx = parse_voice_expense(spoken)
+                    st.session_state.voice_item = item_text
+                    st.session_state.voice_amount = amt_val
+                    st.session_state.voice_cat_index = cat_idx
+                    st.session_state.voice_heard = spoken
+                    st.rerun()
                 except sr.UnknownValueError:
                     st.warning("Couldn't understand the audio—please try speaking clearly.")
                 except sr.RequestError:
                     st.error("Speech service is temporarily unavailable.")
 
-        category = st.selectbox("Category", CATEGORIES)
+        if st.session_state.voice_heard:
+            st.success(f"Heard: **{st.session_state.voice_heard}** → Category & fields filled below!")
+
+        category = st.selectbox("Category", CATEGORIES, index=st.session_state.voice_cat_index)
         custom_category = ""
         if category == "📦 Other":
             custom_category = st.text_input("Type your custom category", placeholder="e.g., Gifts, Gaming")
@@ -173,7 +206,10 @@ with tab1:
                 save_expenses()
                 st.session_state.voice_item = ""
                 st.session_state.voice_amount = 0.0
+                st.session_state.voice_cat_index = 0
+                st.session_state.voice_heard = ""
                 st.toast(f"Added {item} ({currency}{amount:.2f})")
+                st.rerun()
 
         with st.expander("👥 Split a Bill with Friends"):
             split_name = st.text_input("What did you split?", placeholder="e.g., Pizza night", key="split_name")
