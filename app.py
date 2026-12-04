@@ -1,3 +1,4 @@
+import calendar
 import csv
 import datetime
 import io
@@ -10,7 +11,16 @@ st.set_page_config(page_title="Quick Expense Log", page_icon="💸", layout="wid
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 2rem; max-width: 1050px; }
+    .block-container { padding-top: 1.5rem; max-width: 1080px; }
+    .hero-banner {
+        background: linear-gradient(135deg, #10B981 0%, #3B82F6 100%);
+        padding: 1.4rem 1.8rem;
+        border-radius: 16px;
+        color: white;
+        margin-bottom: 1.2rem;
+    }
+    .hero-banner h1 { margin: 0; font-size: 2rem; }
+    .hero-banner p { margin: 0.3rem 0 0; opacity: 0.92; }
     div[data-testid="stMetric"] {
         background: rgba(128, 128, 128, 0.08);
         border: 1px solid rgba(128, 128, 128, 0.2);
@@ -57,7 +67,7 @@ with st.sidebar:
         st.session_state.expenses = [
             {"Date": str(today - datetime.timedelta(days=3)), "Item": "Vegetables & Milk", "Category": "🛒 Groceries", "Amount": 240.0},
             {"Date": str(today - datetime.timedelta(days=2)), "Item": "Auto Rickshaw", "Category": "🚌 Travel", "Amount": 80.0},
-            {"Date": str(today - datetime.timedelta(days=2)), "Item": "Python Book", "Category": "📚 Education", "Amount": 350.0},
+            {"Date": str(today - datetime.timedelta(days=2)), "Item": "Movie Night (1/3 split)", "Category": "🎬 Entertainment", "Amount": 180.0},
             {"Date": str(today - datetime.timedelta(days=1)), "Item": "Phone Recharge", "Category": "💡 Bills", "Amount": 299.0},
             {"Date": str(today), "Item": "Cold Coffee", "Category": "🍔 Food", "Amount": 95.0},
         ]
@@ -79,8 +89,16 @@ with st.sidebar:
             st.session_state.last_uploaded = file_key
             st.success("Loaded saved expenses!")
 
-st.title("💸 Quick Expense Log")
-st.caption("Track daily spending, use voice-to-text, explore insights, and simulate savings.")
+# Gradient Header Banner
+st.markdown(
+    """
+    <div class="hero-banner">
+        <h1>💸 Quick Expense Log</h1>
+        <p>1-tap daily tracking, voice entry, friend bill splitting, and smart budget vibes.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 tab1, tab2, tab3 = st.tabs(["➕ Add & Overview", "📊 Analytics & Simulator", "🧾 Edit & Export"])
 
@@ -88,9 +106,23 @@ with tab1:
     left, right = st.columns([1, 1.4], gap="large")
 
     with left:
-        st.subheader("New Expense")
+        st.subheader("⚡ 1-Tap Quick Add")
+        today_str = str(datetime.date.today())
+        q1, q2, q3 = st.columns(3)
+        if q1.button("☕ Chai (20)", use_container_width=True):
+            st.session_state.expenses.append({"Date": today_str, "Item": "Chai", "Category": "🍔 Food", "Amount": 20.0})
+            st.toast("Added Chai!")
+            st.rerun()
+        if q2.button("🍿 Snacks (50)", use_container_width=True):
+            st.session_state.expenses.append({"Date": today_str, "Item": "Snacks", "Category": "🍔 Food", "Amount": 50.0})
+            st.toast("Added Snacks!")
+            st.rerun()
+        if q3.button("🚌 Auto (40)", use_container_width=True):
+            st.session_state.expenses.append({"Date": today_str, "Item": "Auto", "Category": "🚌 Travel", "Amount": 40.0})
+            st.toast("Added Auto!")
+            st.rerun()
 
-        # Voice-to-Text input (fills Item and Amount automatically)
+        st.subheader("New Expense")
         audio = st.audio_input("🎙️ Voice-to-Text (say e.g. 'Milk 60')")
         if audio is not None:
             audio_key = (audio.name, audio.size)
@@ -114,23 +146,44 @@ with tab1:
                 except sr.RequestError:
                     st.error("Speech service is temporarily unavailable.")
 
+        category = st.selectbox("Category", CATEGORIES)
+        custom_category = ""
+        if category == "📦 Other":
+            custom_category = st.text_input("Type your custom category", placeholder="e.g., Gifts, Gaming")
+
         with st.form("add_expense", clear_on_submit=True):
             expense_date = st.date_input("Date", datetime.date.today())
             item = st.text_input("What did you buy?", value=st.session_state.voice_item, placeholder="e.g., Coffee, Milk, Bus ticket")
-            category = st.selectbox("Category", CATEGORIES)
             amount = st.number_input(f"Amount ({currency})", min_value=0.0, value=st.session_state.voice_amount, step=10.0)
             submitted = st.form_submit_button("Add Expense", use_container_width=True, type="primary")
 
             if submitted and item:
+                final_category = f"📦 {custom_category.strip()}" if category == "📦 Other" and custom_category.strip() else category
                 st.session_state.expenses.append({
                     "Date": str(expense_date),
                     "Item": item,
-                    "Category": category,
+                    "Category": final_category,
                     "Amount": amount,
                 })
                 st.session_state.voice_item = ""
                 st.session_state.voice_amount = 0.0
                 st.toast(f"Added {item} ({currency}{amount:.2f})")
+
+        with st.expander("👥 Split a Bill with Friends"):
+            split_name = st.text_input("What did you split?", placeholder="e.g., Pizza night", key="split_name")
+            split_total = st.number_input(f"Total Bill ({currency})", min_value=0.0, step=50.0, key="split_total")
+            split_people = st.number_input("Split between (people)", min_value=2, value=2, step=1, key="split_people")
+            my_share = split_total / split_people
+            st.write(f"Each person pays: **{currency}{my_share:,.2f}**")
+            if st.button("Log My Share", use_container_width=True) and split_name and split_total > 0:
+                st.session_state.expenses.append({
+                    "Date": str(datetime.date.today()),
+                    "Item": f"{split_name} (1/{split_people} split)",
+                    "Category": "🍔 Food",
+                    "Amount": round(my_share, 2),
+                })
+                st.toast(f"Logged your share: {currency}{my_share:,.2f}")
+                st.rerun()
 
     with right:
         st.subheader("Budget Snapshot")
@@ -138,14 +191,30 @@ with tab1:
         total = sum(amounts)
         remaining = budget - total
 
+        today = datetime.date.today()
+        last_day = calendar.monthrange(today.year, today.month)[1]
+        days_left = max(last_day - today.day + 1, 1)
+        daily_safe = max(remaining, 0.0) / days_left
+
+        if budget <= 0 or total / budget < 0.4:
+            vibe = "💎 Money Master"
+        elif total / budget < 0.75:
+            vibe = "😎 Chill Spender"
+        elif total <= budget:
+            vibe = "⚠️ Careful Mode"
+        else:
+            vibe = "🚨 Broke Mode"
+
         m1, m2, m3 = st.columns(3)
         m1.metric("Total Spent", f"{currency}{total:,.2f}")
         m2.metric("Remaining", f"{currency}{remaining:,.2f}")
-        m3.metric("Entries", len(st.session_state.expenses))
+        m3.metric("Safe / Day", f"{currency}{daily_safe:,.0f}")
+
+        st.write(f"**Current Vibe:** {vibe}")
 
         if budget > 0:
             pct = min(total / budget, 1.0)
-            st.progress(pct, text=f"{pct * 100:.0f}% of {currency}{budget:,.0f} budget used")
+            st.progress(pct, text=f"{pct * 100:.0f}% of {currency}{budget:,.0f} budget used ({days_left} days left)")
             if total > budget:
                 st.warning("You've gone over your monthly budget!")
 
@@ -158,7 +227,7 @@ with tab1:
             st.write("**Recent Entries**")
             st.dataframe(st.session_state.expenses[-5:][::-1], use_container_width=True, hide_index=True)
         else:
-            st.info("Add an expense on the left, or click **✨ Load Demo Data** in the sidebar to test!")
+            st.info("Tap a quick button on the left, or click **✨ Load Demo Data** in the sidebar!")
 
 with tab2:
     if not st.session_state.expenses:
@@ -193,7 +262,7 @@ with tab3:
     if not st.session_state.expenses:
         st.info("No expenses to edit or export yet.")
     else:
-        search = st.text_input("🔍 Search expenses", placeholder="Type a date (2026-12-03), item, or category...")
+        search = st.text_input("🔍 Search expenses", placeholder="Type a date (2026-12-04), item, or category...")
         if search:
             matches = [
                 e for e in st.session_state.expenses
