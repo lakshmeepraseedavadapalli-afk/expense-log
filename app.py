@@ -1,3 +1,4 @@
+import altair as alt
 import calendar
 import datetime
 import io
@@ -218,22 +219,67 @@ with tab2:
                 category_totals[e["Category"]] = category_totals.get(e["Category"], 0) + float(e.get("Amount") or 0)
 
         if category_totals:
-            st.subheader("Spending by Category")
-            st.bar_chart(category_totals)
+            st.subheader("🎨 Spending by Category")
+            chart_data = alt.Data(values=[{"Category": k, "Amount": v} for k, v in category_totals.items()])
 
+            c1, c2 = st.columns(2)
+            with c1:
+                bar = (
+                    alt.Chart(chart_data)
+                    .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6)
+                    .encode(
+                        x=alt.X("Category:N", sort="-y", title=""),
+                        y=alt.Y("Amount:Q", title=f"Amount ({currency})"),
+                        color=alt.Color("Category:N", legend=None, scale=alt.Scale(scheme="tableau10")),
+                        tooltip=["Category:N", "Amount:Q"],
+                    )
+                    .properties(height=300)
+                )
+                st.altair_chart(bar, use_container_width=True)
+
+            with c2:
+                donut = (
+                    alt.Chart(chart_data)
+                    .mark_arc(innerRadius=55)
+                    .encode(
+                        theta=alt.Theta("Amount:Q"),
+                        color=alt.Color("Category:N", scale=alt.Scale(scheme="tableau10")),
+                        tooltip=["Category:N", "Amount:Q"],
+                    )
+                    .properties(height=300)
+                )
+                st.altair_chart(donut, use_container_width=True)
+
+            PALETTE = ["#10B981", "#3B82F6", "#F59E0B", "#EC4899", "#8B5CF6", "#06B6D4", "#F43F5E", "#84CC16"]
             st.subheader("📊 Category Percentage Breakdown")
             filtered_total = sum(category_totals.values())
-            for cat, amt in sorted(category_totals.items(), key=lambda x: x[1], reverse=True):
-                share = (amt / filtered_total) if filtered_total > 0 else 0.0
-                st.progress(share, text=f"{cat}: {currency}{amt:,.2f} ({share * 100:.1f}%)")
+            for idx, (cat, amt) in enumerate(sorted(category_totals.items(), key=lambda x: x[1], reverse=True)):
+                pct = (amt / filtered_total * 100) if filtered_total > 0 else 0.0
+                color = PALETTE[idx % len(PALETTE)]
+                st.markdown(
+                    f"""
+                    <div style="margin-bottom:0.6rem;">
+                        <div style="display:flex;justify-content:space-between;font-size:0.95rem;margin-bottom:3px;">
+                            <span><b>{cat}</b></span>
+                            <span>{currency}{amt:,.2f} ({pct:.1f}%)</span>
+                        </div>
+                        <div style="background:rgba(128,128,128,0.2);border-radius:8px;height:10px;overflow:hidden;">
+                            <div style="width:{pct:.1f}%;background:{color};height:100%;border-radius:8px;"></div>
+                        </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
 
             top_cat = max(category_totals, key=category_totals.get)
             st.subheader("🎯 What-If Savings Simulator")
             cut_pct = st.slider(f"What if you reduce **{top_cat}** spending by:", 5, 50, 20, step=5, format="%d%%")
             monthly_save = category_totals[top_cat] * (cut_pct / 100)
+            yearly_save = monthly_save * 12
+
             s1, s2 = st.columns(2)
-            s1.metric("Monthly Savings", f"{currency}{monthly_save:,.2f}")
-            s2.metric("Yearly Savings", f"{currency}{monthly_save * 12:,.2f}")
+            s1.markdown(f'<div style="background:linear-gradient(135deg,#10B981,#059669);padding:1rem;border-radius:12px;color:white;"><div style="font-size:0.85rem;opacity:0.9;">Monthly Savings</div><div style="font-size:1.7rem;font-weight:700;">{currency}{monthly_save:,.2f}</div></div>', unsafe_allow_html=True)
+            s2.markdown(f'<div style="background:linear-gradient(135deg,#3B82F6,#6366F1);padding:1rem;border-radius:12px;color:white;"><div style="font-size:0.85rem;opacity:0.9;">Yearly Savings</div><div style="font-size:1.7rem;font-weight:700;">{currency}{yearly_save:,.2f}</div></div>', unsafe_allow_html=True)
 
 with tab3:
     if not st.session_state.expenses:
