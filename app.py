@@ -5,6 +5,7 @@ import re
 import speech_recognition as sr
 import streamlit as st
 from streamlit_local_storage import LocalStorage
+from translations import CATEGORIES, CATEGORY_KEYWORDS, LANGUAGES, UI
 
 st.set_page_config(page_title="Quick Expense Log", page_icon="💸", layout="wide")
 
@@ -14,46 +15,19 @@ st.markdown(
     .block-container { padding-top: 1.5rem; max-width: 1080px; }
     .hero-banner {
         background: linear-gradient(135deg, #10B981 0%, #3B82F6 100%);
-        padding: 1.4rem 1.8rem;
-        border-radius: 16px;
-        color: white;
-        margin-bottom: 1.2rem;
+        padding: 1.4rem 1.8rem; border-radius: 16px; color: white; margin-bottom: 1.2rem;
     }
     .hero-banner h1 { margin: 0; font-size: 2rem; }
     .hero-banner p { margin: 0.3rem 0 0; opacity: 0.92; }
     div[data-testid="stMetric"] {
         background: rgba(128, 128, 128, 0.08);
         border: 1px solid rgba(128, 128, 128, 0.2);
-        padding: 1rem;
-        border-radius: 12px;
+        padding: 1rem; border-radius: 12px;
     }
     </style>
     """,
     unsafe_allow_html=True,
 )
-
-CATEGORIES = [
-    "🍔 Food",
-    "🛒 Groceries",
-    "🚌 Travel",
-    "🛍️ Shopping",
-    "💡 Bills",
-    "🏥 Health",
-    "📚 Education",
-    "🎬 Entertainment",
-    "📦 Other",
-]
-
-CATEGORY_KEYWORDS = {
-    "🛒 Groceries": ["milk", "grocery", "groceries", "vegetables", "veggies", "fruits", "bread", "eggs", "rice", "curd", "oil", "sugar"],
-    "🚌 Travel": ["auto", "bus", "cab", "uber", "ola", "rapido", "train", "metro", "petrol", "fuel", "ticket", "travel"],
-    "💡 Bills": ["recharge", "bill", "electricity", "wifi", "internet", "rent", "water", "gas", "mobile"],
-    "🏥 Health": ["medicine", "tablet", "doctor", "hospital", "pharmacy", "clinic", "health"],
-    "📚 Education": ["book", "books", "notebook", "pen", "course", "exam", "college", "tuition", "xerox"],
-    "🎬 Entertainment": ["movie", "cinema", "game", "netflix", "spotify", "concert", "outing"],
-    "🛍️ Shopping": ["shirt", "shoes", "clothes", "dress", "bag", "amazon", "flipkart", "shopping", "gift"],
-    "🍔 Food": ["chai", "tea", "coffee", "dosa", "idli", "biryani", "lunch", "dinner", "breakfast", "snacks", "pizza", "burger", "food"],
-}
 
 
 def detect_category(text):
@@ -70,26 +44,17 @@ def parse_voice_expense(spoken):
     cleaned = spoken.replace(num_match.group(), "") if num_match else spoken
     cleaned = re.sub(r"\b(paid|spent|bought|for|on|at|rupees|rupee|rs|inr)\b", "", cleaned, flags=re.IGNORECASE)
     cleaned = " ".join(cleaned.split()).strip(" ,.-").capitalize()
-    cat = detect_category(spoken)
-    return cleaned, amount, CATEGORIES.index(cat)
+    return cleaned, amount, CATEGORIES.index(detect_category(spoken))
 
 
 localS = LocalStorage()
 
-if "expenses" not in st.session_state:
-    st.session_state.expenses = []
-if "ls_loaded" not in st.session_state:
-    st.session_state.ls_loaded = False
-if "last_audio" not in st.session_state:
-    st.session_state.last_audio = None
-if "voice_item" not in st.session_state:
-    st.session_state.voice_item = ""
-if "voice_amount" not in st.session_state:
-    st.session_state.voice_amount = 0.0
-if "voice_cat_index" not in st.session_state:
-    st.session_state.voice_cat_index = 0
-if "voice_heard" not in st.session_state:
-    st.session_state.voice_heard = ""
+for key, default in [
+    ("expenses", []), ("ls_loaded", False), ("last_audio", None),
+    ("voice_item", ""), ("voice_amount", 0.0), ("voice_cat_index", 0), ("voice_heard", ""),
+]:
+    if key not in st.session_state:
+        st.session_state[key] = default
 
 if not st.session_state.ls_loaded:
     saved_data = localS.getItem("quick_expense_log")
@@ -103,14 +68,17 @@ def save_expenses():
     st.session_state.ls_loaded = True
 
 
-# Sidebar: Currency, Budget & Demo Data
 with st.sidebar:
-    st.header("⚙️ Settings")
-    currency = st.selectbox("Currency", ["₹", "$", "€", "£"], index=0)
-    budget = st.number_input("Monthly Budget", min_value=0.0, value=2000.0, step=100.0)
+    selected_lang = st.selectbox("🌐 Language / భాష", list(LANGUAGES.keys()), index=0)
+    speech_lang, ui_key = LANGUAGES[selected_lang]
+    t = UI[ui_key]
+
+    st.header(t["settings"])
+    currency = st.selectbox(t["currency"], ["₹", "$", "€", "£"], index=0)
+    budget = st.number_input(t["budget"], min_value=0.0, value=2000.0, step=100.0)
     st.divider()
 
-    if st.button("✨ Load Demo Data", use_container_width=True):
+    if st.button(t["demo"], use_container_width=True):
         today = datetime.date.today()
         st.session_state.expenses = [
             {"Date": str(today - datetime.timedelta(days=3)), "Item": "Vegetables & Milk", "Category": "🛒 Groceries", "Amount": 240.0},
@@ -122,94 +90,79 @@ with st.sidebar:
         save_expenses()
         st.toast("Demo expenses loaded & saved!")
 
-    st.caption("💾 Your expenses auto-save in your browser.")
+    st.caption("💾 Auto-saved in your browser.")
 
-st.markdown(
-    """
-    <div class="hero-banner">
-        <h1>💸 Quick Expense Log</h1>
-        <p>1-tap daily tracking, smart voice entry, friend bill splitting, and automatic browser save.</p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+st.markdown(f'<div class="hero-banner"><h1>{t["title"]}</h1><p>{t["subtitle"]}</p></div>', unsafe_allow_html=True)
 
-tab1, tab2, tab3 = st.tabs(["➕ Add & Overview", "📊 Analytics & Simulator", "🧾 Edit & Export"])
+tab1, tab2, tab3 = st.tabs([t["tab1"], t["tab2"], t["tab3"]])
 
 with tab1:
     left, right = st.columns([1, 1.4], gap="large")
 
     with left:
-        st.subheader("⚡ 1-Tap Quick Add")
+        st.subheader(t["quick_add"])
         today_str = str(datetime.date.today())
         q1, q2, q3 = st.columns(3)
-        if q1.button("☕ Chai (20)", use_container_width=True):
-            st.session_state.expenses.append({"Date": today_str, "Item": "Chai", "Category": "🍔 Food", "Amount": 20.0})
-            save_expenses()
-            st.toast("Added Chai!")
-            st.rerun()
-        if q2.button("🍿 Snacks (50)", use_container_width=True):
-            st.session_state.expenses.append({"Date": today_str, "Item": "Snacks", "Category": "🍔 Food", "Amount": 50.0})
-            save_expenses()
-            st.toast("Added Snacks!")
-            st.rerun()
-        if q3.button("🚌 Auto (40)", use_container_width=True):
-            st.session_state.expenses.append({"Date": today_str, "Item": "Auto", "Category": "🚌 Travel", "Amount": 40.0})
-            save_expenses()
-            st.toast("Added Auto!")
-            st.rerun()
+        for col, label, item_name, cat, amt in [
+            (q1, "☕ Chai (20)", "Chai", "🍔 Food", 20.0),
+            (q2, "🍿 Snacks (50)", "Snacks", "🍔 Food", 50.0),
+            (q3, "🚌 Auto (40)", "Auto", "🚌 Travel", 40.0),
+        ]:
+            if col.button(label, use_container_width=True):
+                st.session_state.expenses.append({"Date": today_str, "Item": item_name, "Category": cat, "Amount": amt})
+                save_expenses()
+                st.toast(f"Added {item_name}!")
+                st.rerun()
 
-        st.subheader("New Expense")
-        audio = st.audio_input("🎙️ Voice-to-Text (say e.g. 'Paid 150 for milk')")
-        if audio is not None:
-            audio_key = (audio.name, audio.size)
-            if audio_key != st.session_state.last_audio:
-                st.session_state.last_audio = audio_key
-                r = sr.Recognizer()
-                try:
-                    with sr.AudioFile(io.BytesIO(audio.getvalue())) as source:
-                        audio_data = r.record(source)
-                    spoken = r.recognize_google(audio_data, language="en-IN")
-                    item_text, amt_val, cat_idx = parse_voice_expense(spoken)
-                    st.session_state.voice_item = item_text
-                    st.session_state.voice_amount = amt_val
-                    st.session_state.voice_cat_index = cat_idx
-                    st.session_state.voice_heard = spoken
-                    st.rerun()
-                except sr.UnknownValueError:
-                    st.warning("Couldn't understand the audio—please try speaking clearly.")
-                except sr.RequestError:
-                    st.error("Speech service is temporarily unavailable.")
+        st.subheader(t["new_exp"])
+        audio = st.audio_input(t["voice"])
+        if audio is not None and (audio.name, audio.size) != st.session_state.last_audio:
+            st.session_state.last_audio = (audio.name, audio.size)
+            try:
+                with sr.AudioFile(io.BytesIO(audio.getvalue())) as source:
+                    audio_data = sr.Recognizer().record(source)
+                spoken = sr.Recognizer().recognize_google(audio_data, language=speech_lang)
+                st.session_state.voice_item, st.session_state.voice_amount, st.session_state.voice_cat_index = parse_voice_expense(spoken)
+                st.session_state.voice_heard = spoken
+                st.rerun()
+            except sr.UnknownValueError:
+                st.warning("Couldn't understand the audio—please try speaking clearly.")
+            except sr.RequestError:
+                st.error("Speech service is temporarily unavailable.")
 
         if st.session_state.voice_heard:
-            st.success(f"Heard: **{st.session_state.voice_heard}** → Category & fields filled below!")
+            st.success(f"Heard: **{st.session_state.voice_heard}**")
 
-        category = st.selectbox("Category", CATEGORIES, index=st.session_state.voice_cat_index)
-        custom_category = ""
-        if category == "📦 Other":
-            custom_category = st.text_input("Type your custom category", placeholder="e.g., Gifts, Gaming")
+        category = st.selectbox(t["cat"], CATEGORIES, index=st.session_state.voice_cat_index)
+        custom_category = st.text_input("Type your custom category", placeholder="e.g., Gifts, Gaming") if category == "📦 Other" else ""
 
         with st.form("add_expense", clear_on_submit=True):
-            expense_date = st.date_input("Date", datetime.date.today())
-            item = st.text_input("What did you buy?", value=st.session_state.voice_item, placeholder="e.g., Coffee, Milk, Bus ticket")
-            amount = st.number_input(f"Amount ({currency})", min_value=0.0, value=st.session_state.voice_amount, step=10.0)
-            submitted = st.form_submit_button("Add Expense", use_container_width=True, type="primary")
-
-            if submitted and item:
-                final_category = f"📦 {custom_category.strip()}" if category == "📦 Other" and custom_category.strip() else category
-                st.session_state.expenses.append({
-                    "Date": str(expense_date),
-                    "Item": item,
-                    "Category": final_category,
-                    "Amount": amount,
-                })
+            expense_date = st.date_input(t["date"], datetime.date.today())
+            item = st.text_input(t["item"], value=st.session_state.voice_item, placeholder="e.g., Coffee, Milk, Bus ticket")
+            amount = st.number_input(f"{t['amount']} ({currency})", min_value=0.0, value=st.session_state.voice_amount, step=10.0)
+            if st.form_submit_button(t["add_btn"], use_container_width=True, type="primary") and item:
+                final_cat = f"📦 {custom_category.strip()}" if category == "📦 Other" and custom_category.strip() else category
+                st.session_state.expenses.append({"Date": str(expense_date), "Item": item, "Category": final_cat, "Amount": amount})
                 save_expenses()
-                st.session_state.voice_item = ""
-                st.session_state.voice_amount = 0.0
-                st.session_state.voice_cat_index = 0
-                st.session_state.voice_heard = ""
+                st.session_state.voice_item, st.session_state.voice_amount, st.session_state.voice_cat_index, st.session_state.voice_heard = "", 0.0, 0, ""
                 st.toast(f"Added {item} ({currency}{amount:.2f})")
                 st.rerun()
+
+        with st.expander("📌 Fixed Monthly Bills (1-Click)"):
+            use_recharge = st.checkbox("📱 Phone Recharge (299)", value=True)
+            use_wifi = st.checkbox("🌐 Wi-Fi Bill (499)")
+            use_bus = st.checkbox("🚌 Monthly Bus Pass (300)")
+            if st.button("Log Selected Monthly Bills", use_container_width=True):
+                bills = [
+                    (use_recharge, "Phone Recharge", "💡 Bills", 299.0),
+                    (use_wifi, "Wi-Fi Bill", "💡 Bills", 499.0),
+                    (use_bus, "Monthly Bus Pass", "🚌 Travel", 300.0),
+                ]
+                added = [st.session_state.expenses.append({"Date": today_str, "Item": n, "Category": c, "Amount": a}) for ok, n, c, a in bills if ok]
+                if added:
+                    save_expenses()
+                    st.toast(f"Logged {len(added)} monthly bill(s)!")
+                    st.rerun()
 
         with st.expander("👥 Split a Bill with Friends"):
             split_name = st.text_input("What did you split?", placeholder="e.g., Pizza night", key="split_name")
@@ -218,41 +171,25 @@ with tab1:
             my_share = split_total / split_people
             st.write(f"Each person pays: **{currency}{my_share:,.2f}**")
             if st.button("Log My Share", use_container_width=True) and split_name and split_total > 0:
-                st.session_state.expenses.append({
-                    "Date": str(datetime.date.today()),
-                    "Item": f"{split_name} (1/{split_people} split)",
-                    "Category": "🍔 Food",
-                    "Amount": round(my_share, 2),
-                })
+                st.session_state.expenses.append({"Date": today_str, "Item": f"{split_name} (1/{split_people} split)", "Category": "🍔 Food", "Amount": round(my_share, 2)})
                 save_expenses()
                 st.toast(f"Logged your share: {currency}{my_share:,.2f}")
                 st.rerun()
 
     with right:
-        st.subheader("Budget Snapshot")
+        st.subheader(t["snapshot"])
         amounts = [float(e.get("Amount") or 0) for e in st.session_state.expenses]
-        total = sum(amounts)
-        remaining = budget - total
-
+        total, remaining = sum(amounts), budget - sum(amounts)
         today = datetime.date.today()
-        last_day = calendar.monthrange(today.year, today.month)[1]
-        days_left = max(last_day - today.day + 1, 1)
+        days_left = max(calendar.monthrange(today.year, today.month)[1] - today.day + 1, 1)
         daily_safe = max(remaining, 0.0) / days_left
 
-        if budget <= 0 or total / budget < 0.4:
-            vibe = "💎 Money Master"
-        elif total / budget < 0.75:
-            vibe = "😎 Chill Spender"
-        elif total <= budget:
-            vibe = "⚠️ Careful Mode"
-        else:
-            vibe = "🚨 Broke Mode"
+        vibe = "💎 Money Master" if (budget <= 0 or total / budget < 0.4) else ("😎 Chill Spender" if total / budget < 0.75 else ("⚠️ Careful Mode" if total <= budget else "🚨 Broke Mode"))
 
         m1, m2, m3 = st.columns(3)
-        m1.metric("Total Spent", f"{currency}{total:,.2f}")
-        m2.metric("Remaining", f"{currency}{remaining:,.2f}")
-        m3.metric("Safe / Day", f"{currency}{daily_safe:,.0f}")
-
+        m1.metric(t["spent"], f"{currency}{total:,.2f}")
+        m2.metric(t["remain"], f"{currency}{remaining:,.2f}")
+        m3.metric(t["safe_day"], f"{currency}{daily_safe:,.0f}")
         st.write(f"**Current Vibe:** {vibe}")
 
         if budget > 0:
@@ -262,87 +199,62 @@ with tab1:
                 st.warning("You've gone over your monthly budget!")
 
         if st.session_state.expenses:
-            avg = total / len(amounts)
             biggest = max(st.session_state.expenses, key=lambda e: float(e.get("Amount") or 0))
-            big_amt = float(biggest.get("Amount") or 0)
-            st.info(f"💡 **Smart Insight:** Average spend is **{currency}{avg:,.2f}**. Biggest expense: **{biggest['Item']}** ({currency}{big_amt:,.2f}).")
-
-            st.write("**Recent Entries**")
+            st.info(f"💡 **Smart Insight:** Average spend is **{currency}{total / len(amounts):,.2f}**. Biggest: **{biggest['Item']}** ({currency}{float(biggest.get('Amount') or 0):,.2f}).")
+            st.write(f"**{t['recent']}**")
             st.dataframe(st.session_state.expenses[-5:][::-1], use_container_width=True, hide_index=True)
         else:
             st.info("Tap a quick button on the left, or click **✨ Load Demo Data** in the sidebar!")
 
 with tab2:
     if not st.session_state.expenses:
-        st.info("Add expenses (or load Demo Data from the sidebar) to unlock charts and the savings simulator.")
+        st.info("Add expenses (or load Demo Data from the sidebar) to unlock charts and percentages.")
     else:
         all_cats = sorted({e["Category"] for e in st.session_state.expenses})
         selected_cats = st.multiselect("Filter by Category", all_cats, default=all_cats)
-        filtered = [e for e in st.session_state.expenses if e["Category"] in selected_cats]
-
         category_totals = {}
-        for e in filtered:
-            cat = e["Category"]
-            category_totals[cat] = category_totals.get(cat, 0) + float(e.get("Amount") or 0)
+        for e in st.session_state.expenses:
+            if e["Category"] in selected_cats:
+                category_totals[e["Category"]] = category_totals.get(e["Category"], 0) + float(e.get("Amount") or 0)
 
         if category_totals:
             st.subheader("Spending by Category")
             st.bar_chart(category_totals)
 
-            top_cat = max(category_totals, key=category_totals.get)
-            top_amt = category_totals[top_cat]
+            st.subheader("📊 Category Percentage Breakdown")
+            filtered_total = sum(category_totals.values())
+            for cat, amt in sorted(category_totals.items(), key=lambda x: x[1], reverse=True):
+                share = (amt / filtered_total) if filtered_total > 0 else 0.0
+                st.progress(share, text=f"{cat}: {currency}{amt:,.2f} ({share * 100:.1f}%)")
 
+            top_cat = max(category_totals, key=category_totals.get)
             st.subheader("🎯 What-If Savings Simulator")
             cut_pct = st.slider(f"What if you reduce **{top_cat}** spending by:", 5, 50, 20, step=5, format="%d%%")
-            monthly_save = top_amt * (cut_pct / 100)
-            yearly_save = monthly_save * 12
-
+            monthly_save = category_totals[top_cat] * (cut_pct / 100)
             s1, s2 = st.columns(2)
             s1.metric("Monthly Savings", f"{currency}{monthly_save:,.2f}")
-            s2.metric("Yearly Savings", f"{currency}{yearly_save:,.2f}")
+            s2.metric("Yearly Savings", f"{currency}{monthly_save * 12:,.2f}")
 
 with tab3:
     if not st.session_state.expenses:
         st.info("No expenses to edit or export yet.")
     else:
-        search = st.text_input("🔍 Search expenses", placeholder="Type a date (2026-12-04), item, or category...")
+        search = st.text_input("🔍 Search expenses", placeholder="Type a date (2026-12-05), item, or category...")
         if search:
-            matches = [
-                e for e in st.session_state.expenses
-                if search.lower() in e.get("Date", "").lower()
-                or search.lower() in e["Item"].lower()
-                or search.lower() in e["Category"].lower()
-            ]
+            matches = [e for e in st.session_state.expenses if any(search.lower() in str(e.get(k, "")).lower() for k in ("Date", "Item", "Category"))]
             st.dataframe(matches, use_container_width=True, hide_index=True)
         else:
             st.caption("Double-click any cell to edit it, or select rows and press Delete.")
-            edited = st.data_editor(
-                st.session_state.expenses,
-                num_rows="dynamic",
-                use_container_width=True,
-            )
+            edited = st.data_editor(st.session_state.expenses, num_rows="dynamic", use_container_width=True)
             if edited != st.session_state.expenses:
                 st.session_state.expenses = edited
                 save_expenses()
                 st.rerun()
 
-        csv_lines = ["Date,Item,Category,Amount"]
-        for e in st.session_state.expenses:
-            amt = float(e.get("Amount") or 0)
-            csv_lines.append(f"{e.get('Date', '')},{e.get('Item', '')},{e.get('Category', '')},{amt:.2f}")
-        csv_data = "\n".join(csv_lines)
-
+        csv_data = "\n".join(["Date,Item,Category,Amount"] + [f"{e.get('Date', '')},{e.get('Item', '')},{e.get('Category', '')},{float(e.get('Amount') or 0):.2f}" for e in st.session_state.expenses])
         c1, c2 = st.columns(2)
-        with c1:
-            st.download_button(
-                label="⬇️ Export Report (.csv)",
-                data=csv_data,
-                file_name="expenses.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
-        with c2:
-            if st.button("🗑️ Clear All", use_container_width=True):
-                st.session_state.expenses = []
-                save_expenses()
-                st.rerun()
+        c1.download_button("⬇️ Export Report (.csv)", data=csv_data, file_name="expenses.csv", mime="text/csv", use_container_width=True)
+        if c2.button("🗑️ Clear All", use_container_width=True):
+            st.session_state.expenses = []
+            save_expenses()
+            st.rerun()
