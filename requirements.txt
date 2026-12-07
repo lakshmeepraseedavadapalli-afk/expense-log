@@ -1,4 +1,4 @@
 streamlit
 SpeechRecognition
 streamlit-local-storage
-deep-translator
+
