@@ -5,6 +5,7 @@ import io
 import re
 import speech_recognition as sr
 import streamlit as st
+from deep_translator import GoogleTranslator
 from streamlit_local_storage import LocalStorage
 from translations import CATEGORIES, CATEGORY_KEYWORDS, LANGUAGES, UI
 
@@ -31,6 +32,19 @@ st.markdown(
 )
 
 
+@st.cache_data(show_spinner=False)
+def get_ui_text(target_lang):
+    if target_lang in UI:
+        return UI[target_lang]
+    try:
+        keys = list(UI["en"].keys())
+        values = list(UI["en"].values())
+        translated = GoogleTranslator(source="en", target=target_lang).translate_batch(values)
+        return dict(zip(keys, translated))
+    except Exception:
+        return UI["en"]
+
+
 def detect_category(text):
     lower = text.lower()
     for cat, words in CATEGORY_KEYWORDS.items():
@@ -45,14 +59,44 @@ def parse_voice_expense(spoken):
     cleaned = spoken.replace(num_match.group(), "") if num_match else spoken
     cleaned = re.sub(r"\b(paid|spent|bought|for|on|at|rupees|rupee|rs|inr)\b", "", cleaned, flags=re.IGNORECASE)
     cleaned = " ".join(cleaned.split()).strip(" ,.-").capitalize()
-    return cleaned, amount, CATEGORIES.index(detect_category(spoken))
+    return cleaned, amount, detect_category(spoken)
+
+
+def reply_to_user(prompt, expenses, budget, currency):
+    q = prompt.lower()
+    if not expenses:
+        return "You haven't logged any expenses yet! Add one in Tab 1 or click **✨ Load Demo Data** in the sidebar."
+
+    total = sum(float(e.get("Amount") or 0) for e in expenses)
+    remaining = budget - total
+
+    for cat in CATEGORIES:
+        cat_word = cat.split(" ", 1)[1].lower()
+        if cat_word in q:
+            cat_sum = sum(float(e.get("Amount") or 0) for e in expenses if e["Category"] == cat)
+            return f"You've spent **{currency}{cat_sum:,.2f}** on **{cat}** so far."
+
+    if any(w in q for w in ["biggest", "highest", "most", "top"]):
+        biggest = max(expenses, key=lambda e: float(e.get("Amount") or 0))
+        return f"Your biggest single expense is **{biggest['Item']}** ({currency}{float(biggest.get('Amount') or 0):,.2f}) under {biggest['Category']}."
+    if any(w in q for w in ["save", "tip", "advice", "reduce"]):
+        totals = {}
+        for e in expenses:
+            totals[e["Category"]] = totals.get(e["Category"], 0) + float(e.get("Amount") or 0)
+        top_cat = max(totals, key=totals.get)
+        return f"Your highest spending is in **{top_cat}** ({currency}{totals[top_cat]:,.2f}). Cutting it by 20% saves **{currency}{totals[top_cat] * 0.2:,.2f}/month**!"
+    if any(w in q for w in ["total", "spent", "how much", "budget", "remain", "left"]):
+        return f"You've spent **{currency}{total:,.2f}** out of **{currency}{budget:,.2f}**. Remaining budget: **{currency}{remaining:,.2f}**."
+
+    return "Ask me things like: *'How much did I spend?'*, *'What is my biggest expense?'*, *'How much on Food?'*, or *'Give me a saving tip'*!"
 
 
 localS = LocalStorage()
 
 for key, default in [
     ("expenses", []), ("ls_loaded", False), ("last_audio", None),
-    ("voice_item", ""), ("voice_amount", 0.0), ("voice_cat_index", 0), ("voice_heard", ""),
+    ("voice_item", ""), ("voice_amount", 0.0), ("voice_heard", ""),
+    ("selected_category", CATEGORIES[0]), ("chat_history", []),
 ]:
     if key not in st.session_state:
         st.session_state[key] = default
@@ -72,7 +116,7 @@ def save_expenses():
 with st.sidebar:
     selected_lang = st.selectbox("🌐 Language / భాష", list(LANGUAGES.keys()), index=0)
     speech_lang, ui_key = LANGUAGES[selected_lang]
-    t = UI[ui_key]
+    t = get_ui_text(ui_key)
 
     st.header(t["settings"])
     currency = st.selectbox(t["currency"], ["₹", "$", "€", "£"], index=0)
@@ -95,7 +139,7 @@ with st.sidebar:
 
 st.markdown(f'<div class="hero-banner"><h1>{t["title"]}</h1><p>{t["subtitle"]}</p></div>', unsafe_allow_html=True)
 
-tab1, tab2, tab3 = st.tabs([t["tab1"], t["tab2"], t["tab3"]])
+tab1, tab2, tab3, tab4 = st.tabs([t["tab1"], t["tab2"], t["tab3"], "💬 Budget Bot"])
 
 with tab1:
     left, right = st.columns([1, 1.4], gap="large")
@@ -123,7 +167,10 @@ with tab1:
                 with sr.AudioFile(io.BytesIO(audio.getvalue())) as source:
                     audio_data = sr.Recognizer().record(source)
                 spoken = sr.Recognizer().recognize_google(audio_data, language=speech_lang)
-                st.session_state.voice_item, st.session_state.voice_amount, st.session_state.voice_cat_index = parse_voice_expense(spoken)
+                item_text, amt_val, detected_cat = parse_voice_expense(spoken)
+                st.session_state.voice_item = item_text
+                st.session_state.voice_amount = amt_val
+                st.session_state.selected_category = detected_cat
                 st.session_state.voice_heard = spoken
                 st.rerun()
             except sr.UnknownValueError:
@@ -132,9 +179,9 @@ with tab1:
                 st.error("Speech service is temporarily unavailable.")
 
         if st.session_state.voice_heard:
-            st.success(f"Heard: **{st.session_state.voice_heard}**")
+            st.success(f"Heard: **{st.session_state.voice_heard}** → Auto-selected **{st.session_state.selected_category}**!")
 
-        category = st.selectbox(t["cat"], CATEGORIES, index=st.session_state.voice_cat_index)
+        category = st.selectbox(t["cat"], CATEGORIES, key="selected_category")
         custom_category = st.text_input("Type your custom category", placeholder="e.g., Gifts, Gaming") if category == "📦 Other" else ""
 
         with st.form("add_expense", clear_on_submit=True):
@@ -145,7 +192,8 @@ with tab1:
                 final_cat = f"📦 {custom_category.strip()}" if category == "📦 Other" and custom_category.strip() else category
                 st.session_state.expenses.append({"Date": str(expense_date), "Item": item, "Category": final_cat, "Amount": amount})
                 save_expenses()
-                st.session_state.voice_item, st.session_state.voice_amount, st.session_state.voice_cat_index, st.session_state.voice_heard = "", 0.0, 0, ""
+                st.session_state.voice_item, st.session_state.voice_amount, st.session_state.voice_heard = "", 0.0, ""
+                st.session_state.selected_category = CATEGORIES[0]
                 st.toast(f"Added {item} ({currency}{amount:.2f})")
                 st.rerun()
 
@@ -285,7 +333,7 @@ with tab3:
     if not st.session_state.expenses:
         st.info("No expenses to edit or export yet.")
     else:
-        search = st.text_input("🔍 Search expenses", placeholder="Type a date (2026-12-05), item, or category...")
+        search = st.text_input("🔍 Search expenses", placeholder="Type a date (2026-12-07), item, or category...")
         if search:
             matches = [e for e in st.session_state.expenses if any(search.lower() in str(e.get(k, "")).lower() for k in ("Date", "Item", "Category"))]
             st.dataframe(matches, use_container_width=True, hide_index=True)
@@ -304,3 +352,17 @@ with tab3:
             st.session_state.expenses = []
             save_expenses()
             st.rerun()
+
+with tab4:
+    st.subheader("💬 Budget Assistant")
+    st.caption("Ask about your spending, biggest expense, categories, or saving tips.")
+
+    for msg in st.session_state.chat_history:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    if user_q := st.chat_input("Ask me e.g. 'How much did I spend on Food?'"):
+        st.session_state.chat_history.append({"role": "user", "content": user_q})
+        bot_reply = reply_to_user(user_q, st.session_state.expenses, budget, currency)
+        st.session_state.chat_history.append({"role": "assistant", "content": bot_reply})
+        st.rerun()
