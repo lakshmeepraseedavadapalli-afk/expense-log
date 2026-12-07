@@ -5,7 +5,6 @@ import io
 import re
 import speech_recognition as sr
 import streamlit as st
-from deep_translator import GoogleTranslator
 from streamlit_local_storage import LocalStorage
 from translations import CATEGORIES, CATEGORY_KEYWORDS, LANGUAGES, UI
 
@@ -33,61 +32,60 @@ st.markdown(
 
 EXTRA_UI = {
     "es": {
-        "title": "💸 Registro Rápido de Gastos",
-        "subtitle": "Seguimiento diario en 1 toque, voz multilingüe, división de cuentas y guardado automático.",
-        "settings": "⚙️ Configuración", "currency": "Moneda", "budget": "Presupuesto Mensual",
-        "demo": "✨ Cargar Datos Demo", "tab1": "➕ Agregar y Resumen", "tab2": "📊 Análisis y Simulador",
-        "tab3": "🧾 Editar y Exportar", "quick_add": "⚡ Agregar en 1 Toque", "new_exp": "Nuevo Gasto",
-        "voice": "🎙️ Voz a Texto (ej. 'Leche 60')", "cat": "Categoría", "date": "Fecha",
-        "item": "¿Qué compraste?", "amount": "Monto", "add_btn": "Agregar Gasto",
-        "snapshot": "Resumen de Presupuesto", "spent": "Total Gastado", "remain": "Restante",
-        "safe_day": "Seguro / Día", "recent": "Entradas Recientes",
+        "title": "💸 Registro Rápido de Gastos", "subtitle": "Seguimiento diario en 1 toque, voz multilingüe y guardado automático.",
+        "settings": "⚙️ Configuración", "currency": "Moneda", "budget": "Presupuesto Mensual", "demo": "✨ Cargar Datos Demo",
+        "tab1": "➕ Agregar y Resumen", "tab2": "📊 Análisis y Simulador", "tab3": "🧾 Editar y Exportar",
+        "quick_add": "⚡ Agregar en 1 Toque", "new_exp": "Nuevo Gasto", "voice": "🎙️ Voz a Texto (ej. 'Leche 60')",
+        "cat": "Categoría", "date": "Fecha", "item": "¿Qué compraste?", "amount": "Monto", "add_btn": "Agregar Gasto",
+        "snapshot": "Resumen de Presupuesto", "spent": "Total Gastado", "remain": "Restante", "safe_day": "Seguro / Día", "recent": "Entradas Recientes",
     },
     "fr": {
-        "title": "💸 Journal de Dépenses Rapide",
-        "subtitle": "Suivi quotidien en 1 clic, saisie vocale multilingue, partage d'addition et sauvegarde auto.",
-        "settings": "⚙️ Paramètres", "currency": "Devise", "budget": "Budget Mensuel",
-        "demo": "✨ Charger Données Démo", "tab1": "➕ Ajouter et Aperçu", "tab2": "📊 Analyses et Simulateur",
-        "tab3": "🧾 Modifier et Exporter", "quick_add": "⚡ Ajout en 1 Clic", "new_exp": "Nouvelle Dépense",
-        "voice": "🎙️ Voix en Texte (ex. 'Lait 60')", "cat": "Catégorie", "date": "Date",
-        "item": "Qu'avez-vous acheté ?", "amount": "Montant", "add_btn": "Ajouter Dépense",
-        "snapshot": "Aperçu du Budget", "spent": "Total Dépensé", "remain": "Restant",
-        "safe_day": "Sûr / Jour", "recent": "Entrées Récentes",
+        "title": "💸 Journal de Dépenses Rapide", "subtitle": "Suivi quotidien en 1 clic, saisie vocale et sauvegarde auto.",
+        "settings": "⚙️ Paramètres", "currency": "Devise", "budget": "Budget Mensuel", "demo": "✨ Charger Données Démo",
+        "tab1": "➕ Ajouter et Aperçu", "tab2": "📊 Analyses et Simulateur", "tab3": "🧾 Modifier et Exporter",
+        "quick_add": "⚡ Ajout en 1 Clic", "new_exp": "Nouvelle Dépense", "voice": "🎙️ Voix en Texte (ex. 'Lait 60')",
+        "cat": "Catégorie", "date": "Date", "item": "Qu'avez-vous acheté ?", "amount": "Montant", "add_btn": "Ajouter Dépense",
+        "snapshot": "Aperçu du Budget", "spent": "Total Dépensé", "remain": "Restant", "safe_day": "Sûr / Jour", "recent": "Entrées Récentes",
     },
     "ja": {
-        "title": "💸 クイック支出ログ",
-        "subtitle": "1タップ記録、多言語音声入力、割り勘、自動保存に対応。",
-        "settings": "⚙️ 設定", "currency": "通貨", "budget": "月間予算",
-        "demo": "✨ デモデータを読み込む", "tab1": "➕ 追加と概要", "tab2": "📊 分析とシミュレーター",
-        "tab3": "🧾 編集と出力", "quick_add": "⚡ 1タップ追加", "new_exp": "新しい支出",
-        "voice": "🎙️ 音声入力（例: '牛乳 60'）", "cat": "カテゴリー", "date": "日付",
-        "item": "何を買いましたか？", "amount": "金額", "add_btn": "支出を追加",
-        "snapshot": "予算スナップショット", "spent": "合計支出", "remain": "残高",
-        "safe_day": "1日の目安", "recent": "最近の記録",
+        "title": "💸 クイック支出ログ", "subtitle": "1タップ記録、多言語音声入力、自動保存に対応。",
+        "settings": "⚙️ 設定", "currency": "通貨", "budget": "月間予算", "demo": "✨ デモデータを読み込む",
+        "tab1": "➕ 追加と概要", "tab2": "📊 分析とシミュレーター", "tab3": "🧾 編集と出力",
+        "quick_add": "⚡ 1タップ追加", "new_exp": "新しい支出", "voice": "🎙️ 音声入力（例: '牛乳 60'）",
+        "cat": "カテゴリー", "date": "日付", "item": "何を買いましたか？", "amount": "金額", "add_btn": "支出を追加",
+        "snapshot": "予算スナップショット", "spent": "合計支出", "remain": "残高", "safe_day": "1日の目安", "recent": "最近の記録",
+    },
+    "de": {
+        "title": "💸 Schnelles Ausgabenbuch", "subtitle": "1-Tap-Tracking, Spracheingabe und automatisches Speichern.",
+        "settings": "⚙️ Einstellungen", "currency": "Währung", "budget": "Monatsbudget", "demo": "✨ Demodaten laden",
+        "tab1": "➕ Hinzufügen", "tab2": "📊 Analyse & Simulator", "tab3": "🧾 Bearbeiten & Export",
+        "quick_add": "⚡ 1-Tap Schnell", "new_exp": "Neue Ausgabe", "voice": "🎙️ Sprache zu Text (z.B. 'Milch 60')",
+        "cat": "Kategorie", "date": "Datum", "item": "Was hast du gekauft?", "amount": "Betrag", "add_btn": "Hinzufügen",
+        "snapshot": "Budget-Übersicht", "spent": "Ausgegeben", "remain": "Verbleibend", "safe_day": "Sicher / Tag", "recent": "Letzte Einträge",
+    },
+    "ar": {
+        "title": "💸 سجل المصروفات السريع", "subtitle": "تتبع يومي بضغطة واحدة، إدخال صوتي وحفظ تلقائي.",
+        "settings": "⚙️ الإعدادات", "currency": "العملة", "budget": "الميزانية الشهرية", "demo": "✨ تحميل بيانات تجريبية",
+        "tab1": "➕ إضافة ونظرة عامة", "tab2": "📊 التحليلات", "tab3": "🧾 تعديل وتصدير",
+        "quick_add": "⚡ إضافة سريعة", "new_exp": "مصروف جديد", "voice": "🎙️ صوت إلى نص",
+        "cat": "الفئة", "date": "التاريخ", "item": "ماذا اشتريت؟", "amount": "المبلغ", "add_btn": "إضافة مصروف",
+        "snapshot": "ملخص الميزانية", "spent": "إجمالي الإنفاق", "remain": "المتبقي", "safe_day": "المتاح يومياً", "recent": "أحدث المصروفات",
+    },
+    "zh-CN": {
+        "title": "💸 快速记账本", "subtitle": "一键记账、多语言语音输入、自动保存。",
+        "settings": "⚙️ 设置", "currency": "货币", "budget": "每月预算", "demo": "✨ 加载示例数据",
+        "tab1": "➕ 添加与概览", "tab2": "📊 分析与模拟", "tab3": "🧾 编辑与导出",
+        "quick_add": "⚡ 一键快记", "new_exp": "新支出", "voice": "🎙️ 语音输入（如 '牛奶 60'）",
+        "cat": "分类", "date": "日期", "item": "买了什么？", "amount": "金额", "add_btn": "添加支出",
+        "snapshot": "预算概览", "spent": "总支出", "remain": "剩余预算", "safe_day": "每日可用", "recent": "最近记录",
     },
 }
-
-
-@st.cache_data(show_spinner=False)
-def fetch_translations(target_lang):
-    keys = list(UI["en"].keys())
-    values = list(UI["en"].values())
-    translated = GoogleTranslator(source="en", target=target_lang).translate_batch(values)
-    return dict(zip(keys, translated)) if len(translated) == len(keys) else None
 
 
 def get_ui_text(target_lang):
     if target_lang in UI:
         return UI[target_lang]
-    if target_lang in EXTRA_UI:
-        return EXTRA_UI[target_lang]
-    try:
-        translated = fetch_translations(target_lang)
-        if translated:
-            return translated
-    except Exception as e:
-        st.sidebar.caption(f"⚠️ Auto-translate note: {e}")
-    return UI["en"]
+    return EXTRA_UI.get(target_lang, UI["en"])
 
 
 def detect_category(text):
