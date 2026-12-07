@@ -31,18 +31,63 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+EXTRA_UI = {
+    "es": {
+        "title": "💸 Registro Rápido de Gastos",
+        "subtitle": "Seguimiento diario en 1 toque, voz multilingüe, división de cuentas y guardado automático.",
+        "settings": "⚙️ Configuración", "currency": "Moneda", "budget": "Presupuesto Mensual",
+        "demo": "✨ Cargar Datos Demo", "tab1": "➕ Agregar y Resumen", "tab2": "📊 Análisis y Simulador",
+        "tab3": "🧾 Editar y Exportar", "quick_add": "⚡ Agregar en 1 Toque", "new_exp": "Nuevo Gasto",
+        "voice": "🎙️ Voz a Texto (ej. 'Leche 60')", "cat": "Categoría", "date": "Fecha",
+        "item": "¿Qué compraste?", "amount": "Monto", "add_btn": "Agregar Gasto",
+        "snapshot": "Resumen de Presupuesto", "spent": "Total Gastado", "remain": "Restante",
+        "safe_day": "Seguro / Día", "recent": "Entradas Recientes",
+    },
+    "fr": {
+        "title": "💸 Journal de Dépenses Rapide",
+        "subtitle": "Suivi quotidien en 1 clic, saisie vocale multilingue, partage d'addition et sauvegarde auto.",
+        "settings": "⚙️ Paramètres", "currency": "Devise", "budget": "Budget Mensuel",
+        "demo": "✨ Charger Données Démo", "tab1": "➕ Ajouter et Aperçu", "tab2": "📊 Analyses et Simulateur",
+        "tab3": "🧾 Modifier et Exporter", "quick_add": "⚡ Ajout en 1 Clic", "new_exp": "Nouvelle Dépense",
+        "voice": "🎙️ Voix en Texte (ex. 'Lait 60')", "cat": "Catégorie", "date": "Date",
+        "item": "Qu'avez-vous acheté ?", "amount": "Montant", "add_btn": "Ajouter Dépense",
+        "snapshot": "Aperçu du Budget", "spent": "Total Dépensé", "remain": "Restant",
+        "safe_day": "Sûr / Jour", "recent": "Entrées Récentes",
+    },
+    "ja": {
+        "title": "💸 クイック支出ログ",
+        "subtitle": "1タップ記録、多言語音声入力、割り勘、自動保存に対応。",
+        "settings": "⚙️ 設定", "currency": "通貨", "budget": "月間予算",
+        "demo": "✨ デモデータを読み込む", "tab1": "➕ 追加と概要", "tab2": "📊 分析とシミュレーター",
+        "tab3": "🧾 編集と出力", "quick_add": "⚡ 1タップ追加", "new_exp": "新しい支出",
+        "voice": "🎙️ 音声入力（例: '牛乳 60'）", "cat": "カテゴリー", "date": "日付",
+        "item": "何を買いましたか？", "amount": "金額", "add_btn": "支出を追加",
+        "snapshot": "予算スナップショット", "spent": "合計支出", "remain": "残高",
+        "safe_day": "1日の目安", "recent": "最近の記録",
+    },
+}
+
 
 @st.cache_data(show_spinner=False)
+def fetch_translations(target_lang):
+    keys = list(UI["en"].keys())
+    values = list(UI["en"].values())
+    translated = GoogleTranslator(source="en", target=target_lang).translate_batch(values)
+    return dict(zip(keys, translated)) if len(translated) == len(keys) else None
+
+
 def get_ui_text(target_lang):
     if target_lang in UI:
         return UI[target_lang]
+    if target_lang in EXTRA_UI:
+        return EXTRA_UI[target_lang]
     try:
-        keys = list(UI["en"].keys())
-        values = list(UI["en"].values())
-        translated = GoogleTranslator(source="en", target=target_lang).translate_batch(values)
-        return dict(zip(keys, translated))
-    except Exception:
-        return UI["en"]
+        translated = fetch_translations(target_lang)
+        if translated:
+            return translated
+    except Exception as e:
+        st.sidebar.caption(f"⚠️ Auto-translate note: {e}")
+    return UI["en"]
 
 
 def detect_category(text):
